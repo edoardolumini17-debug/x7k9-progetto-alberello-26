@@ -154,12 +154,11 @@ function dimensione(it){
   return T.h*.078*(it.size||1)*(it.kind==='fig'?1.4:1)*png;
 }
 
-let ultimo=performance.now(), trascinato=null, anteprimaPos=null;
+let ultimoFuoco=0, ultimo=performance.now(), trascinato=null, anteprimaPos=null;
 function frame(now){
-  budget=3; animaAnteprime(now);
-  const dt=Math.min(.033,(now-ultimo)/1000); ultimo=now; const t=now/1000, s=scala();
+  const dt=Math.min(.033,(now-ultimo)/1000); programmaModelli(now,(now-ultimo)/1000); animaAnteprime(now); ultimo=now; const t=now/1000, s=scala();
   gb.clearRect(0,0,back.width,back.height); gf.clearRect(0,0,front.width,front.height);
-  disegnaFuoco(t);
+  if(now-ultimoFuoco>30){ ultimoFuoco=now; disegnaFuoco(t); }   // la fiamma basta a 30 fotogrammi
   const ordine={gar:0,ball:1,obj:1,fig:1,png:1,star:2};
   modelliInStanza().filter(i=>!davantiAlbero(i)).sort((a,b)=>a.y-b.y).forEach(i=>disegnaModello(gb,i)); // l'albero li copre
   const lista=stato.items.filter(i=>i!==trascinato&&i.kind!=='wagon'&&i.kind!=='model').sort((a,b)=>ordine[a.kind]-ordine[b.kind]);

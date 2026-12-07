@@ -9,6 +9,12 @@ let LUCI=true;
 const luce=(c='#ffd66b')=>LUCI?c:'#53627a';
 
 /* piccolo motore 3D: solidi, ordinati per profondità, contorno da disegno */
+/* sfere e aloni: il gradiente si disegna una volta sola per colore, poi si copia (molto più leggero) */
+const SPR=new Map();
+const spr=(chiave,fa)=>{ let c=SPR.get(chiave); if(!c){ c=document.createElement('canvas'); c.width=c.height=64; fa(c.getContext('2d')); SPR.set(chiave,c); } return c; };
+const sprSfera=col=>spr('b'+col,g=>{ const R=29, f=g.createRadialGradient(32-R*.35,32-R*.4,R*.1,32,32,R*1.1); f.addColorStop(0,tinta(col,.4)); f.addColorStop(.55,col); f.addColorStop(1,tinta(col,-.4)); g.fillStyle=f; g.beginPath(); g.arc(32,32,R,0,TAU); g.fill(); });
+const sprSoffio=col=>spr('s'+col,g=>{ const f=g.createRadialGradient(32,32,0,32,32,32); f.addColorStop(0,col); f.addColorStop(.55,col+'cc'); f.addColorStop(1,col+'00'); g.fillStyle=f; g.fillRect(0,0,64,64); });
+const sprAlone=col=>spr('g'+col,g=>{ const f=g.createRadialGradient(32,32,0,32,32,32); f.addColorStop(0,col+'ff'); f.addColorStop(1,col+'00'); g.fillStyle=f; g.fillRect(0,0,64,64); });
 class Scena{
   constructor(yaw,pit=.34){ this.yaw=yaw; this.cp=Math.cos(pit); this.sp=Math.sin(pit); this.items=[]; this.T=[p=>p]; this.cy=Math.cos(yaw); this.sy=Math.sin(yaw); }
   push({x=0,y=0,z=0,ry=0,rz=0,rx=0},fn){
@@ -95,13 +101,12 @@ class Scena{
           } else { g.strokeStyle=INK; g.lineWidth=lw(.6); g.stroke(); }
         }); g.globalAlpha=1; }
       else if(it.t==='b'){ const x=X(it.p),y=Y(it.p),r=it.r*s; let f=it.col;
-        if(!it.flat){ f=g.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r*1.1); f.addColorStop(0,tinta(it.col,.4)); f.addColorStop(.55,it.col); f.addColorStop(1,tinta(it.col,-.4)); }
-        g.beginPath(); g.arc(x,y,r,0,TAU); g.fillStyle=f; g.fill(); if(it.w){ g.strokeStyle=INK; g.lineWidth=lw(it.w*.8); g.stroke(); } }
+        if(!it.flat&&r>1.4){ const q=r*32/29; g.drawImage(sprSfera(it.col),x-q,y-q,q*2,q*2); }
+        else { g.beginPath(); g.arc(x,y,r,0,TAU); g.fillStyle=it.col; g.fill(); }
+        if(it.w&&r>1.4){ g.beginPath(); g.arc(x,y,r,0,TAU); g.strokeStyle=INK; g.lineWidth=lw(it.w*.8); g.stroke(); } }
       else if(it.t==='l'){ g.beginPath(); g.moveTo(X(it.A),Y(it.A)); g.lineTo(X(it.B),Y(it.B)); g.strokeStyle=it.col; g.lineWidth=it.w*s; g.stroke(); }
-      else if(it.t==='s'){ const x=X(it.p),y=Y(it.p),r=it.r*s, f=g.createRadialGradient(x,y,0,x,y,r);
-        f.addColorStop(0,it.col); f.addColorStop(.55,it.col+'cc'); f.addColorStop(1,it.col+'00'); g.globalAlpha=it.al; g.fillStyle=f; g.beginPath(); g.arc(x,y,r,0,TAU); g.fill(); g.globalAlpha=1; }
-      else { const x=X(it.p),y=Y(it.p),r=it.r*s, f=g.createRadialGradient(x,y,0,x,y,r); const c=it.col;
-        f.addColorStop(0,c+Math.round(it.al*255).toString(16).padStart(2,'0')); f.addColorStop(1,c+'00'); g.globalCompositeOperation='lighter'; g.fillStyle=f; g.fillRect(x-r,y-r,r*2,r*2); g.globalCompositeOperation='source-over'; }
+      else if(it.t==='s'){ const x=X(it.p),y=Y(it.p),r=it.r*s; if(it.al<.02||r<.4) return; g.globalAlpha=it.al; g.drawImage(sprSoffio(it.col),x-r,y-r,r*2,r*2); g.globalAlpha=1; }
+      else { const x=X(it.p),y=Y(it.p),r=it.r*s; if(it.al<.02) return; g.globalCompositeOperation='lighter'; g.globalAlpha=Math.min(1,it.al); g.drawImage(sprAlone(it.col),x-r,y-r,r*2,r*2); g.globalAlpha=1; g.globalCompositeOperation='source-over'; }
     });
   }
 }
@@ -119,8 +124,8 @@ const hexP=(R,f,rot)=>{ const u=(((f%1)+1)%1)*6, k=Math.floor(u), t=u-k, a=rot+k
 const base=(S,r=48,col=NEVE)=>{ const rot=S.yaw||0;
   S.prism(0,-7,0,r+2.5,r+2.5,4,6,'#6e4224',{layer:-3,w:.6,rot});
   S.prism(0,-3,0,r,r-1.5,3,6,col,{layer:-2,w:.6,rot});
-  for(let i=0;i<30;i++){ const [x,z]=hexP(r-2.5,i/30,rot); S.ball(x,.2,z,1.3+(i*5%3)*.45,'#f2f7ff',{w:0,layer:-1}); }
-  for(let i=0;i<36;i++){ const [x,z]=hexP(r+3,i/36,rot), [x2,z2]=hexP(r+3,(i+1)/36,rot); S.line([x,-4.6,z],[x2,-4.6,z2],'#1f5c2a',2.4); lucina(S,x,-4.8,z,i,1.15,2.5); }
+  for(let i=0;i<24;i++){ const [x,z]=hexP(r-2.5,i/24,rot); S.ball(x,.2,z,1.3+(i*5%3)*.45,'#f2f7ff',{w:0,layer:-1}); }
+  for(let i=0;i<24;i++){ const [x,z]=hexP(r+3,i/24,rot), [x2,z2]=hexP(r+3,(i+1)/24,rot); S.line([x,-4.6,z],[x2,-4.6,z2],'#1f5c2a',2.4); lucina(S,x,-4.8,z,i,1.15,2.5); }
 };
 const win=(s,t,w,h,c=luce(),tipo='f')=>[[[s,t],[s+w,t],[s+w,t+h],[s,t+h]],c,tipo];
 const porta=(c=LEGNO)=>win(.39,0,.22,.48,c,'p');
@@ -393,7 +398,26 @@ const scalaModello=it=>superficie(it.x,it.y).s(it.y)*stanza.k;
 
 /* ---------- disegno: ogni modellino su una piccola tela, ridisegnata 20 volte al secondo ---------- */
 const teleModelli=new Map();
-let budget=0;                          // quanti modellini ridisegnare in questo fotogramma
+/* Ridisegni equi e leggeri: ogni fotogramma tocca i modellini rimasti indietro da più tempo, entro un tempo massimo.
+   Se il telefono fa fatica, la qualità scende da sola (meno pixel, meno aggiornamenti) e risale quando torna fluido. */
+let qualita=1, msFrame=16, ultimaQualita=0;
+const spesaMod={};                          // quanto costa (ms) ridisegnare ciascun modellino
+let toccano=new Set();
+const dentroVista=(it,s)=>{ const W=scene.clientWidth, H=scene.clientHeight, p=suSchermo(it.x,it.y), z=zoom.z;
+  const x0=-zoom.x/z, x1=(W-zoom.x)/z, y0=-zoom.y/z, y1=(H-zoom.y)/z;
+  return p.x+80*s>x0 && p.x-80*s<x1 && p.y+30*s>y0 && p.y-125*s<y1; };
+function programmaModelli(ora,dt){
+  msFrame=msFrame*.92+Math.min(120,dt*1000)*.08;
+  if(ora-ultimaQualita>1200){
+    if(msFrame>26&&qualita>.5){ qualita-=.25; ultimaQualita=ora; }
+    else if(msFrame<18&&qualita<1&&ora-ultimaQualita>4000){ qualita+=.25; ultimaQualita=ora; }
+  }
+  const intervallo=qualita>=1?50:qualita>=.75?66:90, tetto=qualita>=1?7:5;
+  const cand=modelliInStanza().filter(i=>dentroVista(i,scalaModello(i))).map(i=>{ const c=teleModelli.get(i.m); return {i,eta:c&&c.chiave?ora-c.quando:1e9}; })
+    .filter(x=>x.eta>intervallo).sort((a,b)=>b.eta-a.eta);
+  toccano=new Set(); let spesa=0;
+  for(const {i} of cand){ if(toccano.size&&spesa>=tetto) break; toccano.add(i.m); spesa+=spesaMod[i.m]||5; }
+}
 const angoli={};                       // come hai girato ogni anteprima
 const angolo=m=>{ const it=stato.items.find(i=>i.id==='model-'+m); return angoli[m]??(it?it.yaw:.4); };
 function ruotaAnteprima(m,v){
@@ -403,29 +427,30 @@ function ruotaAnteprima(m,v){
 }
 let ultimaAnteprima=0, turno=0;
 function animaAnteprime(ora){ // nel menu: poche per volta, per non appesantire
-  if(scelta.tab!=='model'||ora-ultimaAnteprima<40) return;
+  if(scelta.tab!=='model'||ora-ultimaAnteprima<(qualita>=1?45:90)) return;
   ultimaAnteprima=ora;
   const box=document.getElementById('items').getBoundingClientRect();
   const viste=[...document.querySelectorAll('#items canvas[data-m]')].filter(c=>{ const r=c.getBoundingClientRect(); return r.right>box.left&&r.left<box.right&&r.bottom>box.top&&r.top<box.bottom; });
-  for(let n=0;n<Math.min(3,viste.length);n++){ const cv=viste[turno++%viste.length]; disegnaAnteprima(cv,+cv.dataset.m); }
+  for(let n=0;n<Math.min(qualita>=1?2:1,viste.length);n++){ const cv=viste[turno++%viste.length]; disegnaAnteprima(cv,+cv.dataset.m); }
 }
 function disegnaAnteprima(cv,m){
   const g=cv.getContext('2d'); g.clearRect(0,0,cv.width,cv.height);
   const S=new VILLAGGIO.Scena(angolo(m),.34); VILLAGGIO.MODELLI[m][2](S,performance.now()/1000+m); S.draw(g,110,184,1.72);
 }
 function disegnaModello(g,it){
-  const f=superficie(it.x,it.y), s=scalaModello(it), k=stanza.dpr, ora=performance.now();
+  const f=superficie(it.x,it.y), s=scalaModello(it), ora=performance.now();
+  if(!dentroVista(it,s)) return;                          // fuori dallo schermo: niente lavoro
+  const k=Math.round(Math.min(stanza.dpr,2.6)*qualita*4)/4||.5;
   let c=teleModelli.get(it.m);
   if(!c) teleModelli.set(it.m,c={cv:document.createElement('canvas'),quando:0,chiave:''});
-  const chiave=[it.yaw,s.toFixed(3),f.id,k].join();
-  if(chiave!==c.chiave || (ora-c.quando>48 && budget>0)){
-    budget--;
-    const w=Math.ceil(160*s*k), h=Math.ceil(150*s*k);
+  const chiave=[it.yaw,f.id].join();                      // se giri o sposti di superficie, subito; il resto lo decide il pianificatore
+  if(chiave!==c.chiave || toccano.has(it.m)){
+    const inizio=performance.now(), w=Math.ceil(160*s*k), h=Math.ceil(150*s*k);
     if(c.cv.width!==w||c.cv.height!==h){ c.cv.width=w; c.cv.height=h; }
     const q=c.cv.getContext('2d'); q.setTransform(1,0,0,1,0,0); q.clearRect(0,0,w,h); q.setTransform(k,0,0,k,0,0);
     q.fillStyle='rgba(0,0,0,.36)'; q.beginPath(); for(let a=0;a<6;a++){ const A=a*Math.PI/3, X=82*s+Math.cos(A)*51.5*s, Y=122.5*s+Math.sin(A)*51.5*s*Math.sin(f.pit); a?q.lineTo(X,Y):q.moveTo(X,Y); } q.closePath(); q.fill();
     const S=new VILLAGGIO.Scena(it.yaw,f.pit); VILLAGGIO.MODELLI[it.m][2](S,ora/1000+it.m); S.draw(q,80*s,120*s-7*s*Math.cos(f.pit),s);
-    c.quando=ora; c.chiave=chiave;
+    c.quando=ora; c.chiave=chiave; spesaMod[it.m]=(spesaMod[it.m]||5)*.6+(performance.now()-inizio)*.4;
   }
   const p=suSchermo(it.x,it.y);
   g.drawImage(c.cv,p.x-80*s,p.y-120*s,160*s,150*s);
